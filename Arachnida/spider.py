@@ -2,7 +2,7 @@ from requests import get
 import argparse
 from sys import argv
 from urllib.parse import urljoin
-
+from bs4 import BeautifulSoup
 
 def	save_img(visited, org): 
 	for item in visited:
@@ -14,27 +14,33 @@ def	save_img(visited, org):
 			f.write(data)
 		print(item)
 
-def search_html_for_img(visited, html, url):
-	start = 0
-	index = html.find('src="', start)
-	while index != -1:
-		end = html.find('"', index + 5)
-		url = html[index + 5:end]
-		if '.jpg' in url or '.jpeg' in url or '.png' in url or '.gif' in url or '.bmp' in url:
+def search_html_for_img(visited, html):
+	soup = BeautifulSoup(html, 'html.parser')
+	images = soup.find_all('img')
+	for item in images:
+		url = item.get('src')
+		if url.endswith(('.jpg', '.jpeg', '.png', '.gif', '.bmp')):
 			visited.add(url)
-		start = end
-		index = html.find('src="', start)
 
-def search_html_for_links(links, html, url, org):
-	start = 0
-	index = html.find('a href="', start)
-	while index != -1:
-		end = html.find('"', index + 8)
-		url = html[index + 8:end]
-		if org in url or url.startswith('/'):
-			links.add(url)
-		start = end
-		index = html.find('a href="', start)
+def search_html_for_links(links, html, org, visited, lvl):
+	if (lvl == -1):
+		return 
+	soup = BeautifulSoup(html, 'html.parser')
+	all = soup.find_all('a')
+	for link in all:
+		href = link.get('href')
+		full = urljoin(org, href)
+		if full in visited:
+			continue
+		visited.add(full)
+		links.add(href)
+		try:
+			resp = get(full)
+			nhtml = resp.text
+			search_html_for_img(visited, nhtml)
+			search_html_for_links(links, nhtml, org, visited, lvl - 1)
+		except:
+			pass 
 
 visited = set()
 level = 0
@@ -55,7 +61,6 @@ if '-l' in argv and not recurse:
 	exit(1)
 html = get(url).text
 
-search_html_for_img(visited, html, 0)
-search_html_for_links(links, html, 0, url)
+search_html_for_links(links, html, url, visited, 0)
+search_html_for_img(visited, html)
 save_img(visited, url)
-
